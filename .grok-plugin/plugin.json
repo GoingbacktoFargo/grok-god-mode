@@ -1,0 +1,10 @@
+{
+  "name": "grok-god-mode",
+  "version": "1.0.0",
+  "description": "A self-improving agent team for Grok Build: 12 agents, 6 workflows, shared memory, model routing per step and guard rails.",
+  "author": { "name": "choopyplug1", "url": "https://x.com/choopyplug1" },
+  "homepage": "https://github.com/chuplung/grok-god-mode",
+  "repository": "https://github.com/chuplung/grok-god-mode",
+  "license": "MIT",
+  "keywords": ["agents", "workflows", "memory", "self-improving", "model routing", "code review", "grok build"]
+}

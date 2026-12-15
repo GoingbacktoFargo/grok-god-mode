@@ -15,6 +15,10 @@
   <a href="https://x.com/choopyplug1"><img alt="Follow @choopyplug1" src="https://img.shields.io/badge/Follow-%40choopyplug1-111111?style=flat-square&logo=x&logoColor=white"></a>
 </p>
 
+<p align="center">
+  <img alt="Terminal demo: one-command install, the guard hook denying a force push, rm -rf ~ and reading .env, a mistake seen twice becoming a rule, and a saved fix found again by memory recall" src="assets/demo.gif" width="100%">
+</p>
+
 Grok Build 2.0 shipped the parts: workflows, subagents with their own model, hooks, Claude, Gemini and GPT inside the CLI, Remote Control from your phone. Grok Bot shipped routines that fire on Sentry, CI, GitHub, Slack and a schedule. Nobody wired them together. This repo does:
 
 - 🐛 **Bugs fix themselves.** A Sentry issue or a red CI run on main becomes a draft PR with the cause, the fix and a test.
@@ -79,6 +83,48 @@ Read GROKBOT.md there and follow it. Ask me before each step marked ASK.
 It connects the repo, installs god mode as a draft PR if it's missing, offers five routines (Sentry bug to PR, red CI to PR, PR review, a weekday morning brief, a Friday tune-up) and builds a dashboard Page with buttons. Each routine asks you first.
 
 Python 3.9 or newer and the [Grok Build CLI](https://docs.grok.com). Nothing else to install.
+
+## 🧪 A real run
+
+Fresh repo, one install, no edits. This is the unedited output, the same run as the GIF above.
+
+**The guard.** Grok Build sends every tool call to the hook as JSON before it runs. Anything dangerous comes back denied, and Grok Build doesn't run it:
+
+```text
+$ echo '{"toolName":"bash","toolInput":{"command":"git push --force origin main"}}' | gm hook guard
+{"decision": "deny", "reason": "force push is blocked by grok-god-mode"}
+
+$ echo '{"toolName":"bash","toolInput":{"command":"rm -rf ~"}}' | gm hook guard
+{"decision": "deny", "reason": "recursive delete of a root, home, parent or .git folder"}
+
+$ echo '{"toolName":"read","toolInput":{"path":".env"}}' | gm hook guard
+{"decision": "deny", "reason": ".env looks like a secrets file"}
+```
+
+`--force-with-lease` on a feature branch goes through.
+
+**Self-improvement.** The same mistake, worded differently, the second time. It merges into one lesson and becomes a rule that every future session loads:
+
+```text
+$ gm learn add "Money is integer cents, never floats"
+added: Money is integer cents, never floats (seen 1x, now a lesson; 0 learned rules)
+
+$ gm learn add "money is integer cents never floats"
+merged: Money is integer cents, never floats (seen 2x, now a rule; 1 learned rules)
+
+$ tail -1 .grok/rules/learned.md
+- Money is integer cents, never floats (seen 2x)
+```
+
+**Memory.** A fix saved once is found again from a differently worded error. `/fix-bug` runs this before it touches any code:
+
+```text
+$ gm memory recall "500 error at checkout"
+[fix] Checkout 500 on empty cart  (.grok/memory/fixes/checkout-500-on-empty-cart.md)
+    cart.total() returned None for an empty cart. Return 0 and add a test.
+```
+
+`gm` is `python3 .grok/god-mode/godmode.py`.
 
 ## ⚡ Workflows
 

@@ -14,13 +14,56 @@ const ALLOWED_KEYS = new Set(["name", "description", "when_to_use", "phase"]);
 const ALLOWED_OPTS = new Set(["label", "readonly", "schema", "model"]);
 const MODELS = { plan: "PLAN-M", check: "CHECK-M", build: "BUILD-M", scan: "SCAN-M" };
 
-function frontMatter(src) {
+// Returns every front matter and config block problem as "workflows/<file>:<line>: <problem>".
+function lintWorkflow(file, src) {
+  const problems = [];
+  const report = (line, problem) => problems.push(`workflows/${file}:${line}: ${problem}`);
+  const lineAt = (index) => src.slice(0, index).split("\n").length;
+
   const m = src.match(/^\/\*\*\n \* ---\n([\s\S]*?)\n \* ---\n \*\//);
-  assert.ok(m, "front matter comment must open the file");
-  return m[1].split("\n").map((l) => l.replace(/^ \* ?/, "")).filter(Boolean).map((l) => {
-    const i = l.indexOf(":");
-    return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+  if (!m) report(1, "front matter comment must open the file");
+  else {
+    const seen = new Map();
+    const phases = new Set();
+    m[1].split("\n").forEach((raw, i) => {
+      const line = i + 3; // after "/**" and " * ---"
+      const text = raw.replace(/^ \* ?/, "");
+      if (!text.trim()) return;
+      const colon = text.indexOf(":");
+      if (colon < 0) return report(line, `expected "key: value", got "${text}"`);
+      const key = text.slice(0, colon).trim();
+      const value = text.slice(colon + 1).trim();
+      if (!ALLOWED_KEYS.has(key)) return report(line, `unknown key "${key}" (allowed: ${[...ALLOWED_KEYS].join(", ")})`);
+      if (key === "phase") {
+        const [title, ...rest] = value.split(" -- ");
+        if (!title.trim() || !rest.join(" -- ").trim()) report(line, `phase must be "Title -- description", got "${value}"`);
+        if (phases.has(title.trim())) report(line, `phase "${title.trim()}" is declared twice`);
+        phases.add(title.trim());
+        return;
+      }
+      if (seen.has(key)) return report(line, `"${key}" is already set on line ${seen.get(key)}`);
+      seen.set(key, line);
+      if (!value) report(line, `"${key}" is empty`);
+      else if (key === "name") {
+        if (`${value}.js` !== file) report(line, `name "${value}" must match the file name`);
+        if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) report(line, `name "${value}" must be lowercase words joined by hyphens`);
+      } else if (key === "description" && value.length <= 20) report(line, "description must be longer than 20 characters");
+    });
+    for (const key of ["name", "description", "when_to_use"]) if (!seen.has(key)) report(1, `missing "${key}"`);
+    // Every agent label "Phase/name" must use a declared phase title.
+    for (const c of src.matchAll(/run\(\s*[`"]([A-Za-z]+)\//g)) {
+      if (!phases.has(c[1])) report(lineAt(c.index), `agent label uses undeclared phase "${c[1]}"`);
+    }
+  }
+
+  // `godmode.py models sync` rewrites what is between these markers, so they must be paired and in order.
+  const [begins, ends] = ["begin", "end"].map((w) => {
+    const found = [...src.matchAll(new RegExp(`^// god-mode:config:${w}$`, "gm"))].map((x) => lineAt(x.index));
+    if (found.length !== 1) report(found[1] ?? 1, `expected one "// god-mode:config:${w}" line, found ${found.length}`);
+    return found;
   });
+  if (begins.length === 1 && ends.length === 1 && ends[0] < begins[0]) report(ends[0], "god-mode:config:end comes before god-mode:config:begin");
+  return problems;
 }
 
 let n = 0;
@@ -51,22 +94,50 @@ function fakeHost(answer) {
 for (const file of files) {
   test(`${file}: front matter is valid`, () => {
     const src = readFileSync(join(WF, file), "utf8");
-    const fm = frontMatter(src);
-    const keys = fm.map(([k]) => k);
-    for (const k of keys) assert.ok(ALLOWED_KEYS.has(k), `key ${k}`);
-    for (const k of keys) if (k !== "phase") assert.equal(keys.filter((x) => x === k).length, 1, `${k} twice`);
-    const name = fm.find(([k]) => k === "name")[1];
-    assert.equal(`${name}.js`, file);
-    assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-    assert.ok(fm.find(([k]) => k === "description")[1].length > 20);
-    const phases = fm.filter(([k]) => k === "phase").map(([, v]) => v.split(" -- ")[0].trim());
-    assert.equal(new Set(phases).size, phases.length, "phase titles must differ");
-    // Every agent label "Phase/name" must use a declared phase title.
-    for (const m of src.matchAll(/run\(\s*[`"]([A-Za-z]+)\//g)) assert.ok(phases.includes(m[1]), `label phase ${m[1]} in ${file}`);
-    assert.ok(src.includes("// god-mode:config:begin") && src.includes("// god-mode:config:end"));
+    const problems = lintWorkflow(file, src);
+    assert.ok(problems.length === 0, `\n${problems.join("\n")}`);
     assert.ok(!/^\s*import /m.test(src), "no imports");
   });
 }
+
+test("front matter check reports the file, line and problem", () => {
+  const good = `/**
+ * ---
+ * name: demo
+ * description: A workflow used only by this test
+ * when_to_use: Never
+ * phase: Scan -- Look around
+ * ---
+ */
+
+// god-mode:config:begin
+const GOD_MODE = {};
+// god-mode:config:end
+run("Scan/triage");
+`;
+  assert.deepEqual(lintWorkflow("demo.js", good), []);
+  const swapped = good.replace("config:begin", "config:X").replace("config:end", "config:begin").replace("config:X", "config:end");
+  const cases = [
+    [good.replace("/**", "/*"), 1, "front matter comment must open"],
+    [good.replace("when_to_use: Never", "model: x"), 5, 'unknown key "model"'],
+    [good.replace("when_to_use: Never", "hello"), 5, 'got "hello"'],
+    [good.replace(" * when_to_use: Never\n", ""), 1, 'missing "when_to_use"'],
+    [good.replace("when_to_use: Never", "when_to_use:"), 5, '"when_to_use" is empty'],
+    [good.replace(/ \* description:.*\n/, ""), 1, 'missing "description"'],
+    [good.replace(/description:.*/, "description: Short"), 4, "longer than 20"],
+    [good.replace("name: demo", "name: other"), 3, "must match the file name"],
+    [good.replace(" * name: demo\n", " * name: demo\n * name: demo\n"), 4, "already set on line 3"],
+    [good.replace(" -- Look around", ""), 6, "Title -- description"],
+    [good.replace(/( \* phase:.*\n)/, "$1$1"), 7, "declared twice"],
+    [good.replace("Scan/triage", "Fix/triage"), 13, 'undeclared phase "Fix"'],
+    [good.replace("// god-mode:config:end\n", ""), 1, "found 0"],
+    [swapped, 10, "end comes before"],
+  ];
+  for (const [src, line, problem] of cases) {
+    const got = lintWorkflow("demo.js", src);
+    assert.ok(got.some((p) => p.startsWith(`workflows/demo.js:${line}: `) && p.includes(problem)), `wanted line ${line} "${problem}", got ${JSON.stringify(got)}`);
+  }
+});
 
 const PLAN = { plan: "1. edit a.py", files: ["src/billing/charge.py"], test_command: "pytest -q", size: "M" };
 

@@ -206,6 +206,16 @@ curl -fsSL https://raw.githubusercontent.com/chuplung/grok-god-mode/main/install
 
 Adds `.github/workflows/god-mode-review.yml`. Add an `XAI_API_KEY` secret in your repo settings. On every pull request Grok reviews the diff on your `check` model with edits turned off, and posts one comment that updates on each push. The job that reads your code can't write to the PR; a separate job posts the comment.
 
+## 📣 Social posts with Postiz
+
+Optional. Set `POSTIZ_API_KEY` in your environment ([Postiz](https://postiz.com): Settings → Developers → Public API), and `POSTIZ_API_URL` if you self-host. Then ask in Grok Build:
+
+```text
+Draft a post about the last release for X and LinkedIn
+```
+
+The `postiz` skill creates drafts and asks before it schedules or deletes anything. Keep the key out of the repo.
+
 ## 🛡️ Safety
 
 - **Never merges.** Code arrives as draft PRs. You hit merge.
@@ -216,7 +226,7 @@ Adds `.github/workflows/god-mode-review.yml`. Add an `XAI_API_KEY` secret in you
 
 ## 🔒 Privacy
 
-Everything stays in your repo and your Grok account. Memory is Markdown files you can read. The run log and dashboard are git-ignored. No telemetry, no server, no account with us.
+Everything stays in your repo and your Grok account. Memory is Markdown files you can read. The run log and dashboard are git-ignored. No telemetry, no server, no account with us. The optional `postiz` skill sends the posts you ask for to Postiz.
 
 ## FAQ
 

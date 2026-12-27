@@ -20,6 +20,7 @@ tasks in one long session: they split the work across models so it costs less an
 | Make the setup smarter and cheaper | `/self-improve` (weekly) |
 | Keep memory small and true | `/clean-memory` (weekly) |
 | Get the morning brief and dashboard | `/morning-report` |
+| Draft or schedule a social post | the `postiz` skill (needs `POSTIZ_API_KEY`) |
 
 ## Rules for every agent
 

@@ -66,6 +66,7 @@ class TestInit(Project):
         for rel in ["workflows/ship-it.js", "workflows/fix-bug.js", "workflows/review-squad.js",
                     "workflows/self-improve.js", "workflows/clean-memory.js", "workflows/morning-report.js",
                     "agents/planner.md", "agents/verifier.md", "skills/god-mode/SKILL.md",
+                    "skills/postiz/SKILL.md",
                     "rules/god-mode.md", "rules/learned.md", "rules/memory-index.md",
                     "hooks/god-mode.json", "god-mode/godmode.py", "god-mode/orders/fix-bug.md",
                     "god-mode/models.json", "god-mode/config.json", "config.toml"]:
